@@ -1,0 +1,2118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Titan's Wake</title>
+    <style>
+        * { box-sizing: border-box; }
+        body, html { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; touch-action: none; user-select: none; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between; padding: 20px;
+        }
+
+        .hud-top { display: flex; justify-content: space-between; align-items: flex-start; }
+        
+        /* Health & Status Bars */
+        .bar-container { background: rgba(0,0,0,0.5); border: 2px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 10px; margin-bottom: 10px; width: 250px; }
+        .bar-label { color: #fff; font-size: 12px; font-weight: bold; text-transform: uppercase; margin-bottom: 5px; letter-spacing: 1px; }
+        .bar-track { width: 100%; height: 12px; background: #222; border-radius: 6px; overflow: hidden; position: relative;}
+        .bar-fill { height: 100%; transition: width 0.2s, background 0.2s; }
+        
+        #health-fill { background: #ff4757; width: 100%; }
+        #ability-fill { background: #1e90ff; width: 0%; }
+        
+        /* Score */
+        .score-display { color: #fff; text-align: right; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
+        #score-val { font-size: 32px; font-weight: 900; font-family: 'Courier New', Courier, monospace;}
+        #biome-name { font-size: 14px; color: #ced6e0; text-transform: uppercase; letter-spacing: 2px; }
+
+        /* Screens */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(0,0,0,0.8); pointer-events: auto; z-index: 100; transition: opacity 0.3s; }
+        .screen h1 { color: #fff; font-size: 64px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 5px; text-shadow: 0 0 20px rgba(255,255,255,0.5); }
+        .screen p { color: #aaa; font-size: 18px; max-width: 600px; text-align: center; margin-bottom: 30px; line-height: 1.5; }
+        .btn { background: #fff; color: #000; border: none; padding: 15px 40px; font-size: 20px; font-weight: bold; text-transform: uppercase; cursor: pointer; border-radius: 5px; transition: transform 0.1s, background 0.2s; }
+        .btn:hover { background: #f1f2f6; transform: scale(1.05); }
+        .hidden { opacity: 0; pointer-events: none; }
+
+        /* Q ability flash */
+        #flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; z-index: 50; transition: opacity 0.1s; }
+        
+        /* Checkpoint Popup */
+        #checkpoint-popup { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); color: #2ed573; font-size: 24px; font-weight: bold; text-transform: uppercase; text-shadow: 0 0 10px rgba(46, 213, 115, 0.8); opacity: 0; transition: opacity 0.5s; pointer-events: none; }
+        
+        /* Controls Info */
+        .controls-info { position: absolute; bottom: 20px; left: 20px; color: rgba(255,255,255,0.5); font-size: 12px; line-height: 1.6; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="flash"></div>
+    <div id="checkpoint-popup">Checkpoint Reached!</div>
+
+    <!-- IEEE Easter Egg Screen -->
+    <div id="ieee-screen" class="screen hidden" style="background: radial-gradient(ellipse at center, #0a1628 0%, #000 100%); z-index: 200;">
+        <div id="ieee-egg-container" style="text-align:center; padding: 40px;">
+            <div id="ieee-egg-art" style="font-size: 80px; margin-bottom: 20px; animation: ieeeFloat 2s ease-in-out infinite;">🥚</div>
+            <h1 style="font-size: 52px; background: linear-gradient(90deg, #0074C8, #00AEEF, #FF6B35, #FFD700); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-bottom: 8px; letter-spacing: 3px;">IEEE</h1>
+            <h2 style="color: #00AEEF; font-size: 28px; margin: 0 0 16px; letter-spacing: 6px; text-transform: uppercase; text-shadow: 0 0 20px rgba(0,174,239,0.8);">Happy Anniversary!</h2>
+            <p style="color: #aaa; font-size: 16px; max-width: 500px; margin: 0 auto 30px; line-height: 1.7;">You found the secret egg! 🎉<br>Celebrating the IEEE community — advancing technology for humanity.<br><em style="color:#FFD700;">You're a true explorer of the Wake.</em></p>
+            <div style="display:flex; gap:16px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn" id="ieee-resume-btn" style="background: #0074C8; color: #fff; padding: 12px 32px;">▶ Continue Run</button>
+                <button class="btn" id="ieee-restart-btn" style="background: #222; color: #fff; border: 2px solid #0074C8; padding: 12px 32px;">↺ Restart</button>
+            </div>
+            <p style="color: rgba(255,255,255,0.25); font-size: 11px; margin-top: 24px; letter-spacing: 2px;">EASTER EGG UNLOCKED · TITAN'S WAKE</p>
+        </div>
+    </div>
+
+    <style>
+        @keyframes ieeeFloat { 0%,100%{transform:translateY(0) rotate(-5deg)} 50%{transform:translateY(-18px) rotate(5deg)} }
+        @keyframes ieeeGlow { 0%,100%{box-shadow:0 0 20px #0074C8} 50%{box-shadow:0 0 60px #00AEEF, 0 0 100px #FFD700} }
+        #ieee-screen { animation: ieeeGlow 2s ease-in-out infinite; }
+    </style>
+    
+    <div id="ui-layer" class="hidden">
+        <div class="hud-top">
+            <div>
+                <div class="bar-container">
+                    <div class="bar-label">Vitals (Health)</div>
+                    <div class="bar-track"><div id="health-fill" class="bar-fill"></div></div>
+                </div>
+                <div class="bar-container">
+                    <div class="bar-label">Abs. Command [Q]</div>
+                    <div class="bar-track"><div id="ability-fill" class="bar-fill"></div></div>
+                </div>
+                <div id="status-buffs" style="color: #f1c40f; font-weight: bold; font-size: 14px; text-transform: uppercase; margin-top: 5px; min-height: 20px;"></div>
+            </div>
+            <div class="score-display">
+                <div id="biome-name">Ruined City</div>
+                <div id="score-val">000000</div>
+            </div>
+        </div>
+        <div class="controls-info">
+            [Space/Up] Jump / Double Jump &nbsp;|&nbsp; [Down] Crouch / Slide<br>
+            [F] Shoot &nbsp;|&nbsp; [Q] Absolute Command &nbsp;|&nbsp; [Mouse Click] Grapple<br>
+            [Tab] Quantum Split Swap (When Active)
+        </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pause-screen" class="screen hidden">
+        <h1 style="font-size:48px; color:#fff;">Paused</h1>
+        <div style="display:flex; flex-direction:column; gap:14px; align-items:center; margin-bottom:30px;">
+            <button class="btn" id="resume-btn" style="width:220px;">▶ Resume</button>
+            <button class="btn" id="restart-pause-btn" style="width:220px; background:#ff4757; color:#fff;">↺ Full Restart</button>
+        </div>
+        <div style="color:rgba(255,255,255,0.55); font-size:13px; line-height:2; text-align:center; background:rgba(255,255,255,0.05); padding:16px 28px; border-radius:8px;">
+            <b style="color:#fff; letter-spacing:1px;">CONTROLS</b><br>
+            [Space / ↑] Jump &nbsp;|&nbsp; [↓] Crouch/Slide<br>
+            [F] Shoot &nbsp;|&nbsp; [Q] Absolute Command (when charged)<br>
+            [Mouse Click] Grappling Hook &nbsp;|&nbsp; [Tab] Quantum Swap<br>
+            [ESC] Pause / Resume
+        </div>
+    </div>
+
+    <!-- Pause Button (top-right corner) -->
+    <button id="pause-btn" style="
+        position:absolute; top:20px; right:20px;
+        background:rgba(0,0,0,0.5); border:2px solid rgba(255,255,255,0.25);
+        color:#fff; font-size:18px; width:42px; height:42px; border-radius:8px;
+        cursor:pointer; display:none; z-index:60; line-height:1;
+    " title="Pause [ESC]">⏸</button>
+    <div id="start-screen" class="screen">
+        <h1>Titan's Wake</h1>
+        <p>A relentless entity chases you through shifting realities.<br>Survive. Adapt. Surpass.</p>
+        <button class="btn" id="start-btn">Initiate Sequence</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="screen hidden">
+        <h1 style="color: #ff4757;">Signal Lost</h1>
+        <p id="game-over-stats">Score: 0</p>
+        <div style="display: flex; gap: 20px;">
+            <button class="btn" id="respawn-btn" style="background: #2ed573; display: none;">Respawn at Checkpoint</button>
+            <button class="btn" id="restart-btn">Full Restart</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * TITAN'S WAKE - Core Engine
+ * HTML5 Canvas Endless Auto-Runner
+ */
+
+// --- UTILS & CONSTANTS ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const UI = {
+    layer: document.getElementById('ui-layer'),
+    startScreen: document.getElementById('start-screen'),
+    gameOverScreen: document.getElementById('game-over-screen'),
+    healthFill: document.getElementById('health-fill'),
+    abilityFill: document.getElementById('ability-fill'),
+    scoreVal: document.getElementById('score-val'),
+    biomeName: document.getElementById('biome-name'),
+    flash: document.getElementById('flash'),
+    statusBuffs: document.getElementById('status-buffs'),
+    checkpointPopup: document.getElementById('checkpoint-popup'),
+    respawnBtn: document.getElementById('respawn-btn'),
+    stats: document.getElementById('game-over-stats'),
+    pauseScreen: document.getElementById('pause-screen'),
+    pauseBtn: document.getElementById('pause-btn'),
+    ieeeScreen: document.getElementById('ieee-screen')
+};
+
+const CONFIG = {
+    baseSpeed: 3,
+    maxSpeed: 12,
+    speedInc: 0.0003,
+    gravity: 0.55,
+    jumpForce: -13,
+    doubleJumpForce: -12,
+    bossMaxDist: 800,
+    canvasW: window.innerWidth,
+    canvasH: window.innerHeight,
+    groundY: window.innerHeight * 0.85,
+    // Multi-floor world heights (world space, camera scrolls vertically)
+    floorCount: 3,
+    floorSpacing: 120,  // vertical distance between floor levels
+};
+
+window.addEventListener('resize', () => {
+    CONFIG.canvasW = canvas.width = window.innerWidth;
+    CONFIG.canvasH = canvas.height = window.innerHeight;
+    CONFIG.groundY = canvas.height * 0.85;
+});
+window.dispatchEvent(new Event('resize'));
+
+const STATE = {
+    playing: false,
+    paused: false,
+    frames: 0,
+    score: 0,
+    speed: CONFIG.baseSpeed,
+    lastCheckpoint: null,
+    superposition: false,
+    superpositionAnnounce: 0,  // countdown timer for "QUANTUM SPLIT" banner
+    cameraY: 0
+};
+
+const INPUT = {
+    jump: false,
+    jumpPressed: false,
+    left: false,
+    right: false,
+    crouch: false,
+    shoot: false,
+    shootPressed: false,
+    ability: false,
+    swap: false,
+    swapPressed: false,
+    mouseX: 0,
+    mouseY: 0,
+    mouseDown: false,
+    mouseDownPressed: false
+};
+
+window.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); INPUT.jump = true; INPUT.jumpPressed = true; }
+    if (e.code === 'Escape') { e.preventDefault(); if(STATE.playing) togglePause(); }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); INPUT.left = true; }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); INPUT.right = true; }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); INPUT.crouch = true; }
+    if (e.code === 'KeyF') { e.preventDefault(); INPUT.shoot = true; INPUT.shootPressed = true; }
+    if (e.code === 'KeyQ') { e.preventDefault(); INPUT.ability = true; }
+    if (e.code === 'Tab') { e.preventDefault(); INPUT.swap = true; INPUT.swapPressed = true; }
+});
+window.addEventListener('keyup', e => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') INPUT.jump = false;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') INPUT.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') INPUT.right = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') INPUT.crouch = false;
+    if (e.code === 'KeyF') INPUT.shoot = false;
+    if (e.code === 'KeyQ') INPUT.ability = false;
+    if (e.code === 'Tab') INPUT.swap = false;
+});
+window.addEventListener('mousedown', e => {
+    INPUT.mouseX = e.clientX; INPUT.mouseY = e.clientY;
+    INPUT.mouseDown = true; INPUT.mouseDownPressed = true;
+});
+window.addEventListener('mouseup', () => INPUT.mouseDown = false);
+window.addEventListener('mousemove', e => { INPUT.mouseX = e.clientX; INPUT.mouseY = e.clientY; });
+
+
+// --- BIOMES ---
+const BIOMES = [
+    { name: "Shadow Temple", bg: ["#111", "#2f3542"], ground: "#8e44ad", platform: "#ff4757", accent: "#da251d" }, // Ninja Arashi
+    { name: "Neon Citadel", bg: ["#0a001a", "#1a0b2e"], ground: "#1e90ff", platform: "#ff007f", accent: "#00ffff" }, // Star Wars
+    { name: "Ruined City", bg: ["#1e272e", "#485460"], ground: "#808e9b", platform: "#3c40c6", accent: "#0fbcf9" },
+    { name: "Toxic Wasteland", bg: ["#022106", "#218c74"], ground: "#33d9b2", platform: "#1b1464", accent: "#b33939" },
+    { name: "Crystal Cavern", bg: ["#130f40", "#30336b"], ground: "#686de0", platform: "#f9ca24", accent: "#e056fd" },
+    { name: "Volcanic Core", bg: ["#2d0000", "#590000"], ground: "#ff3838", platform: "#000", accent: "#ff9f1a" }
+];
+let currentBiomeIndex = 0;
+let biomeTransitionAlpha = 0;
+let parallaxOffset = 0; // tracks horizontal scrolling for parallax layers
+
+// --- PARALLAX BACKGROUND RENDERER ---
+// Each biome gets a unique layered background drawn before world entities
+function drawParallaxBackground(b, speed) {
+    parallaxOffset = (parallaxOffset + speed * 0.3) % CONFIG.canvasW;
+    const W = CONFIG.canvasW, H = CONFIG.canvasH;
+    const bi = currentBiomeIndex;
+
+    // Layer 1: Stars / atmospheric particles (all biomes)
+    ctx.save();
+    if(bi === 0) { // Shadow Temple — purple moon + stars
+        const starSeed = [73,151,233,317,409,503,619,727,839];
+        ctx.fillStyle = 'rgba(200,160,255,0.55)';
+        starSeed.forEach(s => {
+            const sx = ((s * 137 - parallaxOffset * 0.08) % W + W) % W;
+            const sy = (s * 53) % (H * 0.7);
+            ctx.beginPath(); ctx.arc(sx, sy, 1.2, 0, Math.PI*2); ctx.fill();
+        });
+        // Moon
+        ctx.fillStyle = 'rgba(220,180,255,0.18)';
+        ctx.beginPath(); ctx.arc(W*0.82 - (parallaxOffset*0.06)%W*0.3, H*0.12, 55, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(180,130,230,0.22)';
+        ctx.beginPath(); ctx.arc(W*0.82 - (parallaxOffset*0.06)%W*0.3, H*0.12, 40, 0, Math.PI*2); ctx.fill();
+    } else if(bi === 1) { // Neon Citadel — grid floor perspective + glow dots
+        ctx.strokeStyle = 'rgba(0,255,255,0.07)';
+        ctx.lineWidth = 1;
+        for(let gx = 0; gx < W+80; gx += 80) {
+            const ox = ((gx - parallaxOffset * 0.4) % W + W) % W;
+            ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+        }
+        for(let gy = 0; gy < H; gy += 70) {
+            ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        }
+        // Neon dots
+        ['#ff007f','#00ffff','#7700ff'].forEach((c, ci) => {
+            const dx = ((ci*350 + 100 - parallaxOffset * 0.15) % W + W) % W;
+            ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 18;
+            ctx.beginPath(); ctx.arc(dx, H*0.15 + ci*H*0.12, 4, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+    } else if(bi === 2) { // Ruined City — distant buildings silhouette
+        ctx.fillStyle = 'rgba(30,40,60,0.7)';
+        const buildings = [0.05,0.18,0.32,0.48,0.6,0.75,0.88];
+        const heights  = [0.35,0.22,0.42,0.28,0.38,0.20,0.45];
+        const widths   = [0.06,0.05,0.07,0.05,0.06,0.05,0.07];
+        buildings.forEach((bx, i) => {
+            const rx = ((bx * W - parallaxOffset * 0.12) % W + W) % W;
+            const bh = heights[i] * H;
+            ctx.fillRect(rx, H - CONFIG.groundY*0.15 - bh, widths[i]*W, bh);
+            // Windows
+            ctx.fillStyle = 'rgba(100,200,255,0.15)';
+            for(let wr = 0; wr < bh - 20; wr += 22) {
+                for(let wc = 0; wc < widths[i]*W - 10; wc += 14) {
+                    if(Math.sin(rx*0.07+wr*0.13+wc*0.17) > 0.3) ctx.fillRect(rx+wc+4, H - CONFIG.groundY*0.15 - bh+wr+4, 8, 12);
+                }
+            }
+            ctx.fillStyle = 'rgba(30,40,60,0.7)';
+        });
+    } else if(bi === 3) { // Toxic Wasteland — acid clouds + bubbles
+        ctx.fillStyle = 'rgba(20,100,50,0.12)';
+        [0.1,0.4,0.7].forEach((cx, ci) => {
+            const rx = ((cx * W - parallaxOffset * (0.1+ci*0.07)) % W + W) % W;
+            ctx.beginPath(); ctx.ellipse(rx, H*0.25+ci*H*0.08, 120+ci*40, 35+ci*10, 0, 0, Math.PI*2); ctx.fill();
+        });
+        // Bubbles
+        ctx.strokeStyle = 'rgba(50,220,150,0.25)'; ctx.lineWidth = 1;
+        [0.2,0.45,0.68,0.88].forEach((bx, bi2) => {
+            const rx = ((bx * W - parallaxOffset * 0.08) % W + W) % W;
+            const ry = H*0.4 + Math.sin(parallaxOffset*0.01 + bi2)*H*0.15;
+            ctx.beginPath(); ctx.arc(rx, ry, 8+bi2*5, 0, Math.PI*2); ctx.stroke();
+        });
+    } else if(bi === 4) { // Crystal Cavern — stalactites + gemstone glow
+        ctx.fillStyle = 'rgba(100,80,220,0.15)';
+        [0.08,0.25,0.45,0.62,0.8].forEach((cx, ci) => {
+            const rx = ((cx * W - parallaxOffset * 0.1) % W + W) % W;
+            const h2 = 40+ci*20;
+            ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx-12, h2); ctx.lineTo(rx+12, h2); ctx.closePath(); ctx.fill();
+        });
+        // Crystal glow points
+        ['#e056fd','#686de0','#f9ca24'].forEach((c, ci) => {
+            ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 25;
+            const rx = ((ci*380 + 80 - parallaxOffset*0.2) % W + W) % W;
+            ctx.beginPath(); ctx.arc(rx, H*0.3+ci*H*0.1, 6, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+    } else if(bi === 5) { // Volcanic Core — lava drips + ember particles
+        const emberSeeds = [11,43,97,163,257,383];
+        emberSeeds.forEach(s => {
+            const ex = ((s * 211 - parallaxOffset * 0.25) % W + W) % W;
+            const ey = (s * 73 + parallaxOffset * 0.4) % H;
+            ctx.fillStyle = `rgba(255,${80+s%100},0,${0.4+Math.sin(s)*0.3})`;
+            ctx.beginPath(); ctx.arc(ex, ey, 2+s%3, 0, Math.PI*2); ctx.fill();
+        });
+        // Lava cracks at bottom
+        ctx.strokeStyle = 'rgba(255,80,0,0.3)'; ctx.lineWidth = 2;
+        [0.1,0.35,0.55,0.78].forEach((cx, ci) => {
+            const rx = ((cx * W - parallaxOffset * 0.18) % W + W) % W;
+            ctx.beginPath(); ctx.moveTo(rx, H); ctx.bezierCurveTo(rx-20, H-60, rx+30, H-40, rx+10, H-80); ctx.stroke();
+        });
+    }
+    ctx.restore();
+}
+
+function interpolateColor(c1, c2, t) {
+    if(c1[0] === '#') c1 = parseHex(c1); else c1 = parseHex('#000000');
+    if(c2[0] === '#') c2 = parseHex(c2); else c2 = parseHex('#000000');
+    const r = Math.round(c1.r + (c2.r - c1.r) * t);
+    const g = Math.round(c1.g + (c2.g - c1.g) * t);
+    const b = Math.round(c1.b + (c2.b - c1.b) * t);
+    return `rgb(${r},${g},${b})`;
+}
+function parseHex(hex) {
+    let result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return result ? { r: parseInt(result[1], 16), g: parseInt(result[2], 16), b: parseInt(result[3], 16) } : {r:0,g:0,b:0};
+}
+// Lighten (+) or darken (-) a hex color by amt points
+function shadeColor(hex, amt) {
+    const c = parseHex(hex);
+    const r = Math.max(0, Math.min(255, c.r + amt));
+    const g = Math.max(0, Math.min(255, c.g + amt));
+    const b = Math.max(0, Math.min(255, c.b + amt));
+    return `rgb(${r},${g},${b})`;
+}
+
+
+// --- ENTITIES & SYSTEMS ---
+
+class Particle {
+    constructor(x, y, vx, vy, size, color, life, type="normal") {
+        this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+        this.size = size; this.color = color;
+        this.life = life; this.maxLife = life;
+        this.type = type;
+    }
+    update() {
+        this.x += this.vx - STATE.speed;
+        this.y += this.vy;
+        if(this.type === "gravity") this.vy += 0.2;
+        this.life--;
+    }
+    draw(ctx) {
+        ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        if(this.type === "spark") {
+            ctx.rect(this.x, this.y, this.size, this.size*2);
+        } else {
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+        }
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+
+let particles = [];
+function spawnParticles(x, y, color, count, type="normal") {
+    for(let i=0; i<count; i++) {
+        particles.push(new Particle(
+            x, y, 
+            (Math.random()-0.5)*10, (Math.random()-0.5)*10,
+            Math.random()*4 + 2, color,
+            Math.random()*30 + 10, type
+        ));
+    }
+}
+
+// Player Math for Grapple Pendulum
+/**
+ * Pendulum equation:
+ * angular_acceleration = -(gravity/length) * sin(angle)
+ * v = r * angular_velocity
+ */
+class GrapplingHook {
+    constructor(player) {
+        this.player = player;
+        this.active = false;
+        this.anchorX = 0;
+        this.anchorY = 0;
+        this.angle = 0;
+        this.angularVel = 0;
+        this.length = 0;
+    }
+    
+    attach(x, y) {
+        this.active = true;
+        this.anchorX = x;
+        this.anchorY = y;
+        let dx = this.player.x - x;
+        let dy = this.player.y - y;
+        this.length = Math.sqrt(dx*dx + dy*dy);
+        // Angle 0 is straight down (y-axis positive is down in canvas)
+        this.angle = Math.atan2(dx, dy); 
+        // Tangential velocity approximation based on current velocity
+        // Tangent vector is (cos(theta), -sin(theta))
+        let tangV = this.player.vx * Math.cos(this.angle) - this.player.vy * Math.sin(this.angle);
+        this.angularVel = tangV / this.length;
+    }
+
+    release() {
+        if(!this.active) return;
+        this.active = false;
+        // Convert angular vel back to linear
+        this.player.vy = -this.length * this.angularVel * Math.sin(this.angle);
+        let vxBoost = this.length * this.angularVel * Math.cos(this.angle);
+        this.player.vx = vxBoost; 
+        this.player.isGrounded = false;
+    }
+
+    update() {
+        if(!this.active) return;
+        
+        let g = CONFIG.gravity * this.player.gravityDir * 0.5; // Scale gravity for smoother swing
+        let force = -(g / this.length) * Math.sin(this.angle);
+        this.angularVel += force;
+        this.angularVel *= 0.99; // Air resistance
+        this.angle += this.angularVel;
+        
+        // Anchor moves with the world
+        this.anchorX -= STATE.speed;
+        if(this.anchorX < -50) this.release(); // release if offscreen
+
+        // Set player pos
+        this.player.x = this.anchorX + this.length * Math.sin(this.angle);
+        this.player.y = this.anchorY + this.length * Math.cos(this.angle);
+        this.player.vy = 0; // Handled by swing
+    }
+
+    draw(ctx) {
+        if(!this.active) return;
+        // Grapple rope with slight slack curve
+        ctx.save();
+        ctx.strokeStyle = '#c8d6e5';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = '#00d2d3'; ctx.shadowBlur = 6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(this.player.x + this.player.width/2, this.player.y + 4);
+        // Slight mid-rope sag
+        const mx = (this.player.x + this.anchorX) / 2;
+        const my = (this.player.y + this.anchorY) / 2 + 12;
+        ctx.quadraticCurveTo(mx, my, this.anchorX, this.anchorY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.shadowBlur = 0;
+
+        // Anchor point — glowing hook
+        ctx.shadowColor = '#ff007f'; ctx.shadowBlur = 14;
+        ctx.fillStyle = '#ff007f';
+        ctx.beginPath(); ctx.arc(this.anchorX, this.anchorY, 6, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(this.anchorX - 1, this.anchorY - 1, 2, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.restore();
+    }
+}
+
+class Player {
+    constructor(trackOffset = 0, isClone = false) {
+        this.width = 30;
+        this.height = 40;
+        this.x = 200;
+        this.trackOffset = trackOffset;
+
+        // Ground Y depends on track and whether superposition is active
+        if(STATE.superposition) {
+            this.groundY = trackOffset === 0 ? CONFIG.canvasH * 0.42 : CONFIG.canvasH * 0.88;
+        } else {
+            this.groundY = CONFIG.groundY;
+        }
+        this.y = this.groundY - this.height;
+
+        this.vx = 0;
+        this.vy = 0;
+
+        this.isGrounded = true;
+        this.jumps = 0;
+        this.maxJumps = 2;
+        this.crouching = false;
+        this.coyote = 0;       // frames player can still jump after walking off edge
+        this.jumpBuffer = 0;   // frames a jump press is remembered before landing
+        
+        this.gravityDir = 1; // 1 = down, -1 = up (ceiling)
+        this.gravityTimer = 0;
+        
+        this.health = 100;
+        this.invincible = 0;
+        this.boostTimer = 0;
+        this.gunTimer = 0;
+        this.speedTimer = 0; // frames of speed boost remaining
+        
+        this.grapple = new GrapplingHook(this);
+        this.isClone = isClone;
+        this.isActiveControl = true; // For superposition Tab switching
+    }
+
+    takeDamage(amount) {
+        if(this.invincible > 0 || this.boostTimer > 0) return;
+        // In superposition, inactive clone takes reduced damage and doesn't trigger boss creep
+        if(STATE.superposition && !this.isActiveControl) {
+            this.health -= amount * 0.5;
+            this.invincible = 90; // longer invincibility for clone
+            spawnParticles(this.x, this.y, '#ff6b81', 8);
+            if(this.health <= 0) gameOver();
+            return;
+        }
+        this.health -= amount;
+        this.invincible = 60;
+        boss.creep(150);
+        STATE.speed = Math.max(CONFIG.baseSpeed, STATE.speed - 1.5);
+        spawnParticles(this.x, this.y, '#ff0000', 20);
+        if(this.health <= 0) gameOver();
+    }
+
+    update() {
+        // Grapple mechanics
+        if(this.isActiveControl) {
+            if(INPUT.mouseDownPressed && !this.grapple.active) {
+                // Determine if click is in upper area
+                let mY = INPUT.mouseY;
+                if(STATE.superposition) {
+                    // Top track: click in upper half; Bottom track: click in lower half
+                    if(this.trackOffset === 0 && mY < CONFIG.canvasH/2) this.grapple.attach(INPUT.mouseX, mY);
+                    else if(this.trackOffset === 1 && mY >= CONFIG.canvasH/2) this.grapple.attach(INPUT.mouseX, mY);
+                } else {
+                    if(mY < CONFIG.canvasH/2) this.grapple.attach(INPUT.mouseX, mY);
+                }
+            } else if (!INPUT.mouseDown && this.grapple.active) {
+                this.grapple.release();
+            }
+        }
+
+        if(this.grapple.active) {
+            this.grapple.update();
+        } else {
+            // Remember Y before moving (needed for reliable platform collision)
+            const prevY = this.y;
+
+            // Gravity
+            this.vy += CONFIG.gravity * this.gravityDir;
+
+            // Variable jump height — release early = cut ascent (dino style)
+            if(!INPUT.jump && this.vy * this.gravityDir < 0) {
+                this.vy *= 0.75;
+            }
+
+            // Cap fall speed
+            const maxFall = 20;
+            if(this.gravityDir === 1  && this.vy >  maxFall) this.vy =  maxFall;
+            if(this.gravityDir === -1 && this.vy < -maxFall) this.vy = -maxFall;
+
+            this.y += this.vy;
+
+            // Auto-runner horizontal drift
+            this.x += (200 - this.x) * 0.1;
+
+            // --- Ground / ceiling snap ---
+            const wasGrounded = this.isGrounded;
+            this.isGrounded = false;
+
+            if(this.gravityDir === 1) {
+                if(this.y + this.height >= this.groundY) {
+                    this.y = this.groundY - this.height;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                    this.jumps = 0;
+                    this.coyote = 6;
+                }
+            } else {
+                // Ceiling for gravity-inverted player
+                // Top track ceiling = 0, bottom track ceiling = canvasH/2
+                const ceil = this.trackOffset === 1 ? CONFIG.canvasH / 2 : 0;
+                if(this.y <= ceil) {
+                    this.y = ceil;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                    this.jumps = 0;
+                    this.coyote = 6;
+                }
+            }
+
+            // --- Platform collisions (uses prevY so no tunneling) ---
+            if(!this.grapple.active) {
+                platforms.forEach(p => {
+                    if(STATE.superposition && p.trackOffset !== this.trackOffset) return;
+                    // Horizontal overlap
+                    if(this.x + this.width <= p.x || this.x >= p.x + p.w) return;
+
+                    if(this.gravityDir === 1) {
+                        // Player was above platform top last frame, now at or below it
+                        const prevBottom = prevY + this.height;
+                        const currBottom = this.y + this.height;
+                        if(prevBottom <= p.y && currBottom >= p.y && this.vy >= 0) {
+                            this.y = p.y - this.height;
+                            this.vy = 0;
+                            this.isGrounded = true;
+                            this.jumps = 0;
+                            this.coyote = 6;
+                        }
+                    } else {
+                        const prevTop = prevY;
+                        const currTop = this.y;
+                        if(prevTop >= p.y + p.h && currTop <= p.y + p.h && this.vy <= 0) {
+                            this.y = p.y + p.h;
+                            this.vy = 0;
+                            this.isGrounded = true;
+                            this.jumps = 0;
+                            this.coyote = 6;
+                        }
+                    }
+                });
+            }
+
+            // Coyote time countdown (only when airborne)
+            if(!this.isGrounded) {
+                if(wasGrounded) {
+                    // just left ground — coyote already set above; don't reset it
+                } else {
+                    this.coyote = Math.max(0, this.coyote - 1);
+                }
+            }
+
+            // Controls
+            if(this.isActiveControl) {
+                // Crouch
+                if(INPUT.crouch && this.isGrounded) {
+                    if(!this.crouching) {
+                        this.crouching = true;
+                        this.height = 20;
+                        if(this.gravityDir === 1) this.y += 20;
+                    }
+                } else if(this.crouching) {
+                    this.crouching = false;
+                    if(this.gravityDir === 1) this.y -= 20;
+                    this.height = 40;
+                }
+
+                // Jump buffer — remember press for 8 frames
+                if(INPUT.jumpPressed) this.jumpBuffer = 8;
+                if(this.jumpBuffer > 0) this.jumpBuffer--;
+
+                // Jump logic
+                const canJump = this.isGrounded || this.coyote > 0;
+                if(this.jumpBuffer > 0 && canJump) {
+                    // Ground / coyote jump
+                    this.vy = CONFIG.jumpForce * this.gravityDir;
+                    this.isGrounded = false;
+                    this.jumps = 1;
+                    this.coyote = 0;
+                    this.jumpBuffer = 0;
+                    spawnParticles(this.x, this.gravityDir === 1 ? this.y + this.height : this.y, '#fff', 10);
+                } else if(INPUT.jumpPressed && !canJump && this.jumps < this.maxJumps) {
+                    // Double jump (immediate, no buffer needed)
+                    this.vy = CONFIG.doubleJumpForce * this.gravityDir;
+                    this.jumps++;
+                    spawnParticles(this.x + this.width/2, this.y + this.height/2, '#7bed9f', 12);
+                }
+
+                // Shoot
+                if(INPUT.shootPressed) {
+                    if(this.gunTimer > 0) {
+                        projectiles.push(new Projectile(this.x + this.width, this.y + this.height/2, 15, -2, '#0fbcf9'));
+                        projectiles.push(new Projectile(this.x + this.width, this.y + this.height/2, 16, 0, '#0fbcf9'));
+                        projectiles.push(new Projectile(this.x + this.width, this.y + this.height/2, 15, 2, '#0fbcf9'));
+                    } else {
+                        projectiles.push(new Projectile(this.x + this.width, this.y + 10, 15, 0, '#fff'));
+                    }
+                }
+            }
+        }
+        
+        // Death via pits — check against the correct lower boundary per track
+        const fallBoundary = STATE.superposition
+            ? (this.trackOffset === 0 ? CONFIG.canvasH / 2 + 100 : CONFIG.canvasH + 200)
+            : CONFIG.canvasH + 200;
+        if(this.y > fallBoundary) {
+            takeDamageInstantDeath();
+        }
+
+        if(this.invincible > 0) this.invincible--;
+        if(this.boostTimer > 0) {
+            this.boostTimer--;
+            spawnParticles(this.x, this.y + Math.random()*this.height, '#f9ca24', 2, 'spark');
+            if(STATE.frames % 10 === 0) STATE.score += 50;
+            if(this.boostTimer === 0) {
+                // After boost, snap speed back to natural progression
+                STATE.speed = Math.min(CONFIG.baseSpeed + STATE.frames * CONFIG.speedInc + 2, CONFIG.maxSpeed * 0.5);
+                spawnParticles(this.x + this.width/2, this.y + this.height/2, '#f9ca24', 20);
+            }
+        }
+        if(this.gunTimer > 0) this.gunTimer--;
+        if(this.speedTimer > 0) {
+            this.speedTimer--;
+            // Mild speed bump while active
+            if(this.isActiveControl) STATE.speed = Math.min(CONFIG.maxSpeed * 0.6, STATE.speed + 0.03);
+            if(STATE.frames % 3 === 0) spawnParticles(this.x, this.y + this.height * 0.5, '#ffd32a', 3, 'spark');
+            if(this.speedTimer === 0 && this.isActiveControl) {
+                // Snap back to natural speed after speed boost
+                STATE.speed = Math.min(CONFIG.baseSpeed + STATE.frames * CONFIG.speedInc + 1, CONFIG.maxSpeed * 0.5);
+                spawnParticles(this.x + this.width/2, this.y + this.height/2, '#ffd32a', 15);
+            }
+        }
+        // Gravity inversion timer — revert after 5 seconds (300 frames)
+        if(this.gravityTimer > 0) {
+            this.gravityTimer--;
+            if(this.gravityTimer === 0 && this.gravityDir === -1) {
+                this.gravityDir = 1;
+                this.vy = 0;
+                spawnParticles(this.x + this.width/2, this.y + this.height/2, '#e056fd', 20);
+            }
+        }
+    }
+
+    draw(ctx) {
+        if(this.invincible > 0 && STATE.frames % 10 < 5 && this.boostTimer <= 0) return; // damage flicker
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+
+        this.grapple.draw(ctx);
+
+        // Sublayer for inactive clone
+        if(STATE.superposition && !this.isActiveControl) ctx.globalAlpha = 0.45;
+        
+        // Boost glow — golden aura
+        if(this.boostTimer > 0) {
+            ctx.shadowColor = '#f9ca24'; ctx.shadowBlur = 28;
+            ctx.fillStyle = 'rgba(249,202,36,0.18)';
+            ctx.beginPath(); ctx.ellipse(this.width/2, this.height/2, this.width*1.1, this.height*1.1, 0, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+        // Speed boost glow — cyan aura
+        if(this.speedTimer > 0) {
+            ctx.shadowColor = '#ffd32a';
+            ctx.shadowBlur = 15 + Math.sin(STATE.frames * 0.3) * 8;
+            ctx.fillStyle = 'rgba(255,211,42,0.12)';
+            ctx.beginPath(); ctx.ellipse(this.width/2, this.height/2, this.width, this.height*1.05, 0, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        const W = this.width, H = this.height;
+        const legSwing = Math.sin(STATE.frames * 0.28) * (this.isGrounded ? 7 : 0);
+
+        if(!this.crouching) {
+            // === LEGS (animated running) ===
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            // Front leg
+            ctx.beginPath();
+            ctx.moveTo(W*0.55, H*0.75);
+            ctx.lineTo(W*0.55 + legSwing, H + 2);
+            ctx.stroke();
+            // Back leg
+            ctx.beginPath();
+            ctx.moveTo(W*0.35, H*0.75);
+            ctx.lineTo(W*0.35 - legSwing, H + 2);
+            ctx.stroke();
+            // Shoes (coloured tips)
+            ctx.strokeStyle = b_accent();
+            ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.moveTo(W*0.55 + legSwing, H + 2); ctx.lineTo(W*0.55 + legSwing + 5, H + 2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(W*0.35 - legSwing, H + 2); ctx.lineTo(W*0.35 - legSwing - 5, H + 2); ctx.stroke();
+        }
+
+        // === BODY — armoured ninja suit ===
+        // Main body gradient
+        const bodyGrd = ctx.createLinearGradient(0, 0, W, H);
+        bodyGrd.addColorStop(0, '#2d2d2d');
+        bodyGrd.addColorStop(0.5, '#111');
+        bodyGrd.addColorStop(1, '#050505');
+        ctx.fillStyle = bodyGrd;
+        ctx.beginPath();
+        ctx.roundRect(0, this.crouching ? H*0.1 : 0, W, this.crouching ? H*0.6 : H*0.8, 4);
+        ctx.fill();
+
+        // Armour highlight — left edge bright strip
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(2, this.crouching ? H*0.12 : 2, 4, this.crouching ? H*0.55 : H*0.75);
+
+        // === HEADBAND ===
+        ctx.fillStyle = '#e52521';
+        ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 6;
+        ctx.fillRect(-2, this.crouching ? H*0.1 : 4, W + 4, 6);
+        ctx.shadowBlur = 0;
+
+        // Headband knot (right side)
+        ctx.fillStyle = '#c0392b';
+        ctx.beginPath(); ctx.arc(W + 1, this.crouching ? H*0.13 : 7, 5, 0, Math.PI*2); ctx.fill();
+
+        if(!this.crouching) {
+            // === SCARF (flowing behind) ===
+            const scarfWave = Math.sin(STATE.frames * 0.2) * 6;
+            const scarfWave2 = Math.sin(STATE.frames * 0.18 + 1) * 4;
+            ctx.fillStyle = '#e52521';
+            ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 4;
+            ctx.beginPath();
+            ctx.moveTo(2, 10);
+            ctx.bezierCurveTo(-8, 14 + scarfWave, -18, 16 + scarfWave2, -14, 22 + scarfWave);
+            ctx.bezierCurveTo(-10, 28, 0, 22, 2, 16);
+            ctx.closePath(); ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // === OVERALLS / CHEST PANEL ===
+            ctx.fillStyle = '#0043bb';
+            ctx.fillRect(4, H * 0.48, W - 8, H * 0.25);
+            // Chest highlight
+            ctx.fillStyle = 'rgba(100,150,255,0.25)';
+            ctx.fillRect(6, H * 0.49, W * 0.4, H * 0.1);
+
+            // === ARM ===
+            ctx.fillStyle = '#222';
+            ctx.fillRect(W - 6, H * 0.2, 8, H * 0.3);
+            // Glove / fist
+            ctx.fillStyle = '#e52521';
+            ctx.beginPath(); ctx.arc(W + 2, H * 0.48, 5, 0, Math.PI * 2); ctx.fill();
+
+            // === EYES (visor slit) ===
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.shadowColor = '#fff'; ctx.shadowBlur = 4;
+            ctx.fillRect(W - 12, 8, 6, 3);
+            ctx.shadowBlur = 0;
+            // Eye glow — changes colour with active buffs
+            const eyeColor = this.boostTimer > 0 ? '#f9ca24' : this.gunTimer > 0 ? '#0fbcf9' : '#fff';
+            ctx.fillStyle = eyeColor;
+            ctx.shadowColor = eyeColor; ctx.shadowBlur = 6;
+            ctx.fillRect(W - 11, 9, 4, 2);
+            ctx.shadowBlur = 0;
+        } else {
+            // Crouching — eyes wide
+            ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 4;
+            ctx.fillRect(W - 13, H * 0.2, 7, 2);
+            ctx.shadowBlur = 0;
+        }
+
+        // === ABILITY CHARGE AURA (when Q is full) ===
+        if(typeof abilityCharge !== 'undefined' && abilityCharge >= 100) {
+            ctx.strokeStyle = '#00d2d3';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = '#00d2d3'; ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.roundRect(-5, -5, W + 10, H + 10, 6);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        // Superposition indicator
+        if(STATE.superposition && this.isActiveControl) {
+            ctx.strokeStyle = '#00ffcc';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = '#00ffcc'; ctx.shadowBlur = 8;
+            ctx.strokeRect(-4, -4, W + 8, H + 8);
+            ctx.shadowBlur = 0;
+            ctx.font = 'bold 11px Segoe UI';
+            ctx.fillStyle = '#00ffcc';
+            ctx.fillText('▶ YOU', 0, -14);
+        } else if(STATE.superposition && !this.isActiveControl) {
+            ctx.strokeStyle = 'rgba(255,80,80,0.8)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4,3]);
+            ctx.strokeRect(-4, -4, W + 8, H + 8);
+            ctx.setLineDash([]);
+            ctx.font = 'bold 11px Segoe UI';
+            ctx.fillStyle = 'rgba(255,80,80,0.9)';
+            ctx.fillText('AUTO', 0, -14);
+        }
+
+        ctx.restore();
+    }
+}
+// Helper: get current biome accent for player details
+function b_accent() { return BIOMES[currentBiomeIndex] ? BIOMES[currentBiomeIndex].accent : '#fff'; }
+
+class Projectile {
+    constructor(x, y, vx, vy, color) {
+        this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.color = color;
+        this.active = true;
+    }
+    update() {
+        this.x += this.vx; this.y += this.vy;
+        if(this.x > CONFIG.canvasW) this.active = false;
+    }
+    draw(ctx) {
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x, this.y, 10, 4);
+    }
+}
+
+class Enemy {
+    constructor(x, y, trackOffset) {
+        this.x = x; this.y = y; this.w = 30; this.h = 30;
+        this.active = true;
+        this.trackOffset = trackOffset;
+    }
+    update() {
+        this.x -= STATE.speed;
+        if(this.x < -100) this.active = false;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x + this.w/2, this.y + this.h/2);
+        ctx.rotate(STATE.frames * 0.04);
+
+        // Outer spinning ring
+        ctx.strokeStyle = BIOMES[currentBiomeIndex].accent;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = BIOMES[currentBiomeIndex].accent;
+        ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.arc(0, 0, this.w/2 + 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Body gradient — dark metallic sphere
+        const grd = ctx.createRadialGradient(-5, -5, 2, 0, 0, this.w/2);
+        grd.addColorStop(0, '#ff6b6b');
+        grd.addColorStop(0.5, '#c0392b');
+        grd.addColorStop(1, '#2c0000');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(0, 0, this.w/2, 0, Math.PI*2); ctx.fill();
+
+        // Sphere highlight
+        ctx.fillStyle = 'rgba(255,200,200,0.3)';
+        ctx.beginPath(); ctx.ellipse(-5, -6, 8, 5, -0.5, 0, Math.PI*2); ctx.fill();
+
+        // Inner core
+        ctx.fillStyle = '#2f3542';
+        ctx.beginPath(); ctx.arc(0, 0, this.w/4, 0, Math.PI*2); ctx.fill();
+
+        // Eyes — two red slitted pupils
+        ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 8;
+        ctx.fillStyle = '#ff0000';
+        ctx.fillRect(-8, -4, 5, 3);
+        ctx.fillRect(3, -4, 5, 3);
+        // Pupils
+        ctx.fillStyle = '#000';
+        ctx.fillRect(-6, -4, 2, 3);
+        ctx.fillRect(5, -4, 2, 3);
+        ctx.shadowBlur = 0;
+
+        ctx.restore();
+    }
+}
+
+class SmallEnemy {
+    constructor(x, y, trackOffset) {
+        this.x = x; this.y = y; this.w = 16; this.h = 16;
+        this.active = true;
+        this.trackOffset = trackOffset;
+        this.bobOffset = Math.random() * Math.PI * 2;
+        // Some small enemies slide along the ground, others bounce
+        this.bouncing = Math.random() > 0.5;
+        this.vy = this.bouncing ? -(4 + Math.random()*3) : 0;
+        this.baseY = y;
+        this.grounded = !this.bouncing;
+    }
+    update() {
+        this.x -= STATE.speed * 1.3; // faster than big enemies
+        if(this.bouncing) {
+            this.vy += CONFIG.gravity;
+            this.y += this.vy;
+            if(this.y >= this.baseY) { this.y = this.baseY; this.vy = -(4 + Math.random()*2); }
+        } else {
+            // Slide and bob
+            this.y = this.baseY + Math.sin(STATE.frames * 0.15 + this.bobOffset) * 4;
+        }
+        if(this.x < -100) this.active = false;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x + this.w/2, this.y + this.h/2);
+
+        const pulse = 1 + Math.sin(STATE.frames * 0.18 + this.bobOffset) * 0.1;
+        ctx.scale(pulse, pulse);
+
+        // Shadow beneath
+        ctx.fillStyle = 'rgba(255,0,0,0.15)';
+        ctx.beginPath(); ctx.ellipse(0, this.h/2 + 4, this.w*0.6, 4, 0, 0, Math.PI*2); ctx.fill();
+
+        // Spiky body — 4 spikes around core
+        const accent = BIOMES[currentBiomeIndex].accent;
+        ctx.fillStyle = accent;
+        ctx.shadowColor = '#ff4757'; ctx.shadowBlur = 10;
+        for(let s = 0; s < 4; s++) {
+            ctx.save();
+            ctx.rotate((s / 4) * Math.PI * 2 + STATE.frames * 0.06);
+            ctx.beginPath();
+            ctx.moveTo(0, -this.h/2 - 4);
+            ctx.lineTo(-3, -this.h/2 + 4);
+            ctx.lineTo(3, -this.h/2 + 4);
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+        }
+        ctx.shadowBlur = 0;
+
+        // Core body
+        const coreGrd = ctx.createRadialGradient(-2, -3, 1, 0, 0, this.w/2);
+        coreGrd.addColorStop(0, '#ff8fa3');
+        coreGrd.addColorStop(0.6, '#ff4757');
+        coreGrd.addColorStop(1, '#7a1a1a');
+        ctx.fillStyle = coreGrd;
+        ctx.beginPath(); ctx.arc(0, 0, this.w/2, 0, Math.PI*2); ctx.fill();
+
+        // Eyes
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = '#fff'; ctx.shadowBlur = 4;
+        ctx.fillRect(-5, -3, 3, 3);
+        ctx.fillRect(2, -3, 3, 3);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(-4, -2, 2, 2);
+        ctx.fillRect(3, -2, 2, 2);
+
+        ctx.restore();
+    }
+}
+
+class Obstacle {
+    constructor(x, y, w, h, trackOffset, type="wall") { // types: wall, beam
+        this.x = x; this.y = y; this.w = w; this.h = h; this.type = type;
+        this.active = true;
+        this.trackOffset = trackOffset;
+    }
+    update() {
+        this.x -= STATE.speed;
+        if(this.x + this.w < -100) this.active = false;
+    }
+    draw(ctx) {
+        const ac = BIOMES[currentBiomeIndex].accent;
+        ctx.save();
+
+        if(this.type === "beam") {
+            // Horizontal energy beam — glowing neon bar
+            const beamFlicker = 0.85 + Math.sin(STATE.frames * 0.4) * 0.15;
+            ctx.globalAlpha = beamFlicker;
+
+            // Outer glow
+            ctx.shadowColor = ac; ctx.shadowBlur = 20;
+            ctx.fillStyle = ac;
+            ctx.fillRect(this.x, this.y + this.h/2 - 6, this.w, 12);
+            ctx.shadowBlur = 0;
+
+            // Inner hot core
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(this.x, this.y + this.h/2 - 3, this.w, 6);
+
+            // Support brackets at each end
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = shadeColor(ac, -40);
+            ctx.fillRect(this.x, this.y, 8, this.h);
+            ctx.fillRect(this.x + this.w - 8, this.y, 8, this.h);
+
+            // Bracket bolts
+            ctx.fillStyle = '#aaa';
+            ctx.beginPath(); ctx.arc(this.x + 4, this.y + this.h*0.3, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(this.x + 4, this.y + this.h*0.7, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(this.x + this.w - 4, this.y + this.h*0.3, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(this.x + this.w - 4, this.y + this.h*0.7, 3, 0, Math.PI*2); ctx.fill();
+        } else {
+            // Wall obstacle — angular jagged barrier
+            const wallGrd = ctx.createLinearGradient(this.x, this.y, this.x + this.w, this.y + this.h);
+            wallGrd.addColorStop(0, shadeColor(ac, 20));
+            wallGrd.addColorStop(1, shadeColor(ac, -40));
+            ctx.fillStyle = wallGrd;
+            ctx.shadowColor = ac; ctx.shadowBlur = 12;
+            ctx.fillRect(this.x, this.y, this.w, this.h);
+            ctx.shadowBlur = 0;
+
+            // Neon edge highlight
+            ctx.strokeStyle = ac;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(this.x + 1, this.y + 1, this.w - 2, this.h - 2);
+
+            // Warning stripes diagonal
+            ctx.save();
+            ctx.beginPath(); ctx.rect(this.x, this.y, this.w, this.h); ctx.clip();
+            ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 4;
+            for(let sl = -this.h; sl < this.w + this.h; sl += 12) {
+                ctx.beginPath();
+                ctx.moveTo(this.x + sl, this.y);
+                ctx.lineTo(this.x + sl - this.h, this.y + this.h);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // Top spike teeth
+            ctx.fillStyle = shadeColor(ac, 30);
+            for(let tx = this.x + 4; tx < this.x + this.w - 4; tx += 10) {
+                ctx.beginPath();
+                ctx.moveTo(tx, this.y);
+                ctx.lineTo(tx + 5, this.y - 8);
+                ctx.lineTo(tx + 10, this.y);
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+}
+
+class Item {
+    constructor(x, y, type, trackOffset) { // type: boost, gun, checkpoint, portal_gravity
+        this.x = x; this.y = y; this.r = 38; this.type = type; // r=38: generous hitbox for easy pickup
+        this.active = true;
+        this.trackOffset = trackOffset;
+    }
+    update() {
+        this.x -= STATE.speed;
+        if(this.x < -100) this.active = false;
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        const f = STATE.frames;
+
+        // Draw collection radius hint (subtle pulse ring)
+        const ringAlpha = 0.08 + Math.sin(f * 0.1) * 0.05;
+        ctx.strokeStyle = 'rgba(255,255,255,' + ringAlpha + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, 0, this.r, 0, Math.PI*2); ctx.stroke();
+
+        if(this.type === 'boost') {
+            // Golden star with pulsing glow
+            const pulse = 1 + Math.sin(f * 0.12) * 0.12;
+            ctx.scale(pulse, pulse);
+            ctx.rotate(f * 0.04);
+            ctx.shadowBlur = 28; ctx.shadowColor = '#f9ca24';
+            // Outer star
+            ctx.fillStyle = '#f9ca24';
+            ctx.beginPath();
+            for(let i=0; i<5; i++) {
+                ctx.lineTo(Math.cos((18+i*72)/180*Math.PI)*22, -Math.sin((18+i*72)/180*Math.PI)*22);
+                ctx.lineTo(Math.cos((54+i*72)/180*Math.PI)*9, -Math.sin((54+i*72)/180*Math.PI)*9);
+            }
+            ctx.closePath(); ctx.fill();
+            // Inner bright core
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#fff8dc';
+            ctx.beginPath();
+            for(let i=0; i<5; i++) {
+                ctx.lineTo(Math.cos((18+i*72)/180*Math.PI)*11, -Math.sin((18+i*72)/180*Math.PI)*11);
+                ctx.lineTo(Math.cos((54+i*72)/180*Math.PI)*5, -Math.sin((54+i*72)/180*Math.PI)*5);
+            }
+            ctx.closePath(); ctx.fill();
+
+        } else if(this.type === 'gun') {
+            // Blaster upgrade — blue glowing weapon icon
+            const pulse = 1 + Math.sin(f * 0.14) * 0.08;
+            ctx.scale(pulse, pulse);
+            ctx.fillStyle = '#0fbcf9'; ctx.shadowBlur = 18; ctx.shadowColor = '#0fbcf9';
+            // Gun barrel
+            ctx.fillRect(2, -4, 18, 8);
+            // Handle
+            ctx.fillStyle = '#007aad';
+            ctx.fillRect(4, 4, 8, 10);
+            // Barrel tip glow
+            ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 10;
+            ctx.beginPath(); ctx.arc(20, 0, 4, 0, Math.PI*2); ctx.fill();
+            // Trigger
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#005f8a';
+            ctx.fillRect(8, 2, 3, 6);
+
+        } else if(this.type === 'checkpoint') {
+            // Green diamond flag
+            const pulse = 1 + Math.sin(f * 0.1) * 0.1;
+            ctx.scale(pulse, pulse);
+            ctx.fillStyle = '#2ed573'; ctx.shadowBlur = 18; ctx.shadowColor = '#2ed573';
+            // Flag pole
+            ctx.fillStyle = '#aaa'; ctx.shadowBlur = 0;
+            ctx.fillRect(-2, -22, 3, 38);
+            // Flag diamond
+            ctx.fillStyle = '#2ed573'; ctx.shadowBlur = 14; ctx.shadowColor = '#2ed573';
+            ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(18, -12); ctx.lineTo(0, -2); ctx.lineTo(-2, -12); ctx.closePath(); ctx.fill();
+            // Checkmark
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.moveTo(4, -13); ctx.lineTo(8, -9); ctx.lineTo(15, -16); ctx.stroke();
+            // Base
+            ctx.fillStyle = '#1e8449';
+            ctx.beginPath(); ctx.arc(0, 16, 5, 0, Math.PI*2); ctx.fill();
+
+        } else if(this.type === 'portal_gravity') {
+            // Gravity inverter portal — dual-ring swirling portal
+            ctx.rotate(f * 0.08);
+            ctx.strokeStyle = '#e056fd'; ctx.lineWidth = 4; ctx.shadowBlur = 22; ctx.shadowColor = '#e056fd';
+            ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI*2); ctx.stroke();
+            ctx.rotate(-f * 0.16);
+            ctx.strokeStyle = '#a29bfe'; ctx.lineWidth = 2; ctx.shadowBlur = 12;
+            ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI*2); ctx.stroke();
+            // Arrow symbols ↕
+            ctx.rotate(f * 0.08); // re-align text
+            ctx.fillStyle = '#e056fd'; ctx.shadowBlur = 6;
+            ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('↕', 0, 1);
+            ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+
+        } else if(this.type === 'portal_biome') {
+            // Biome portal — shimmering tall gate
+            const nextB = BIOMES[(currentBiomeIndex+1)%BIOMES.length];
+            ctx.fillStyle = nextB.platform; ctx.shadowBlur = 30; ctx.shadowColor = nextB.platform;
+            // Gate frame
+            ctx.strokeStyle = nextB.platform; ctx.lineWidth = 4;
+            ctx.strokeRect(-18, -38, 36, 76);
+            // Inner portal shimmer
+            const portalGrd = ctx.createLinearGradient(-14, -34, 14, 34);
+            portalGrd.addColorStop(0, nextB.bg[0]);
+            portalGrd.addColorStop(0.5, nextB.bg[1] + 'aa');
+            portalGrd.addColorStop(1, nextB.bg[0]);
+            ctx.fillStyle = portalGrd; ctx.shadowBlur = 0;
+            ctx.fillRect(-14, -34, 28, 68);
+            // Scan line
+            const scanY = ((f * 2) % 68) - 34;
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.fillRect(-14, scanY, 28, 3);
+            // Label
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 8px Arial'; ctx.textAlign = 'center';
+            ctx.fillText('PORTAL', 0, 45);
+            ctx.textAlign = 'left';
+
+        } else if(this.type === 'health_pack') {
+            // Health cross — pulsing red cross with glow
+            const pulse = 1 + Math.sin(f * 0.1) * 0.15;
+            ctx.scale(pulse, pulse);
+            ctx.fillStyle = '#2ed573'; ctx.shadowBlur = 22; ctx.shadowColor = '#2ed573';
+            // Rounded cross
+            ctx.beginPath(); ctx.roundRect(-5, -15, 10, 30, 3); ctx.fill();
+            ctx.beginPath(); ctx.roundRect(-15, -5, 30, 10, 3); ctx.fill();
+            // White glint
+            ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.shadowBlur = 0;
+            ctx.fillRect(-3, -13, 4, 8);
+
+        } else if(this.type === 'speed_boost') {
+            // Lightning bolt — yellow with energy trails
+            const pulse = 1 + Math.sin(f * 0.15) * 0.12;
+            ctx.scale(pulse, pulse);
+            ctx.fillStyle = '#ffd32a'; ctx.shadowBlur = 28; ctx.shadowColor = '#ffd32a';
+            ctx.beginPath();
+            ctx.moveTo(5, -19); ctx.lineTo(-5, -2); ctx.lineTo(2, -2);
+            ctx.lineTo(-5, 19); ctx.lineTo(5, 2); ctx.lineTo(-2, 2);
+            ctx.closePath(); ctx.fill();
+            // Inner shine
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.beginPath(); ctx.moveTo(3, -15); ctx.lineTo(-1, -5); ctx.lineTo(2, -5); ctx.closePath(); ctx.fill();
+            // Energy orbit ring
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(255,211,42,0.4)'; ctx.lineWidth = 1.5;
+            ctx.rotate(f * 0.07);
+            ctx.beginPath(); ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI*2); ctx.stroke();
+        } else if(this.type === 'easter_egg') {
+            // Rotating rainbow IEEE egg — a rare hidden collectible
+            const pulse = 1 + Math.sin(STATE.frames * 0.12) * 0.18;
+            ctx.scale(pulse, pulse);
+            ctx.rotate(STATE.frames * 0.03);
+
+            // Outer glow halo
+            const haloGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 36);
+            haloGrad.addColorStop(0, 'rgba(0,174,239,0.4)');
+            haloGrad.addColorStop(0.6, 'rgba(255,215,0,0.2)');
+            haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = haloGrad;
+            ctx.beginPath(); ctx.ellipse(0, 0, 36, 44, 0, 0, Math.PI*2); ctx.fill();
+
+            // Egg body gradient — IEEE blue + gold
+            const eggGrad = ctx.createLinearGradient(-16, -22, 16, 22);
+            eggGrad.addColorStop(0, '#FFD700');
+            eggGrad.addColorStop(0.35, '#00AEEF');
+            eggGrad.addColorStop(0.65, '#0074C8');
+            eggGrad.addColorStop(1, '#FF6B35');
+            ctx.shadowBlur = 22; ctx.shadowColor = '#00AEEF';
+            ctx.fillStyle = eggGrad;
+            ctx.beginPath(); ctx.ellipse(0, 2, 14, 19, 0, 0, Math.PI*2); ctx.fill();
+
+            // Highlight shine
+            ctx.fillStyle = 'rgba(255,255,255,0.45)';
+            ctx.beginPath(); ctx.ellipse(-4, -8, 5, 7, -0.5, 0, Math.PI*2); ctx.fill();
+
+            // "IEEE" micro text on egg
+            ctx.rotate(-STATE.frames * 0.03); // counter-rotate so text stays readable
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 6px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('IEEE', 0, 4);
+            ctx.textAlign = 'left';
+            ctx.shadowBlur = 0;
+        }
+        ctx.restore();
+    }
+}
+
+class TheChaser {
+    constructor() {
+        this.distance = 400; // high = far away, 0 = touched player
+        this.w = 100;
+        this.animOff = 0;
+    }
+    creep(amt) {
+        this.distance = Math.max(0, this.distance - amt);
+    }
+    pushBack(amt) {
+        this.distance = Math.min(CONFIG.bossMaxDist, this.distance + amt);
+    }
+    update() {
+        // Push back naturally over time to reward survival, creep only occurs heavily on damage
+        this.pushBack(0.2);
+        
+        let targetX = -150 + ((CONFIG.bossMaxDist - this.distance) / CONFIG.bossMaxDist) * 200;
+        this.animOff += 0.1;
+        
+        if(this.distance <= 0) gameOver();
+    }
+    draw(ctx) {
+        ctx.save();
+        const h = CONFIG.canvasH;
+        let screenDist = ((CONFIG.bossMaxDist - this.distance) / CONFIG.bossMaxDist);
+        let actX = -50 + (screenDist * 150);
+        const t = STATE.frames;
+
+        // --- Deep void background behind boss ---
+        const voidGrd = ctx.createLinearGradient(actX - 30, 0, actX + 80, 0);
+        voidGrd.addColorStop(0, 'rgba(0,0,0,0.95)');
+        voidGrd.addColorStop(0.7, 'rgba(30,0,0,0.6)');
+        voidGrd.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = voidGrd;
+        ctx.fillRect(actX - 30, 0, 150, h);
+
+        // --- Tendrils (tentacles that writhe outward) ---
+        const tendrilCount = 7;
+        for(let ti = 0; ti < tendrilCount; ti++) {
+            const baseY = (h / (tendrilCount + 1)) * (ti + 1);
+            const waveAmp = 30 + ti * 8;
+            const waveFreq = 0.04 + ti * 0.008;
+            const wavePhase = ti * 1.2;
+
+            ctx.strokeStyle = `rgba(${150 + ti*10},0,0,${0.7 - ti*0.05})`;
+            ctx.lineWidth = 6 - ti * 0.5;
+            ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.moveTo(actX + 30, baseY);
+            for(let tx2 = 0; tx2 <= 120; tx2 += 5) {
+                const ty = baseY + Math.sin(t * waveFreq + wavePhase + tx2 * 0.05) * waveAmp * (tx2/120);
+                ctx.lineTo(actX + 30 + tx2, ty);
+            }
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        // --- Main body — amorphous wavy silhouette ---
+        ctx.fillStyle = '#000';
+        ctx.shadowColor = '#ff0000';
+        ctx.shadowBlur = 40 + Math.sin(t * 0.07) * 15;
+        ctx.beginPath();
+        ctx.moveTo(actX, 0);
+        for(let i = 0; i <= h; i += 8) {
+            const wave = Math.sin(this.animOff + i * 0.05) * 35
+                       + Math.sin(this.animOff * 0.7 + i * 0.03) * 20;
+            ctx.lineTo(actX + 55 + wave, i);
+        }
+        ctx.lineTo(-200, h);
+        ctx.lineTo(-200, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // --- Boss face — rows of eyes ---
+        const eyeY = [h * 0.25, h * 0.5, h * 0.72];
+        eyeY.forEach((ey, idx) => {
+            const blink = Math.sin(t * 0.04 + idx * 2.5) > 0.85;
+            if(blink) return;
+            // Eye socket
+            ctx.fillStyle = 'rgba(80,0,0,0.8)';
+            ctx.beginPath(); ctx.ellipse(actX + 25 + Math.sin(this.animOff + idx) * 8, ey, 14, 9, 0, 0, Math.PI*2); ctx.fill();
+            // Iris glow
+            ctx.fillStyle = '#ff0000';
+            ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 18;
+            ctx.beginPath(); ctx.arc(actX + 25 + Math.sin(this.animOff + idx) * 8, ey, 7, 0, Math.PI*2); ctx.fill();
+            // Pupil
+            ctx.fillStyle = '#000';
+            ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.arc(actX + 27 + Math.sin(this.animOff + idx) * 8, ey, 3, 0, Math.PI*2); ctx.fill();
+            // Bright pupil reflection
+            ctx.fillStyle = 'rgba(255,200,200,0.6)';
+            ctx.beginPath(); ctx.arc(actX + 29 + Math.sin(this.animOff + idx) * 8, ey - 2, 2, 0, Math.PI*2); ctx.fill();
+        });
+
+        // --- Danger proximity crack overlay when very close ---
+        if(this.distance < 150) {
+            const dangerAlpha = (1 - this.distance / 150) * 0.35;
+            ctx.fillStyle = `rgba(255,0,0,${dangerAlpha})`;
+            ctx.fillRect(0, 0, CONFIG.canvasW, h);
+        }
+
+        ctx.restore();
+    }
+}
+
+// Global Game Objects
+let players = [];
+let platforms = [];
+let obstacles = [];
+let enemies = [];
+let projectiles = [];
+let items = [];
+let boss;
+let abilityCharge = 0; // max 100
+let baseScoreThresh = 8000;
+let spawnerDistance = 0;
+let gameLoopId = null;
+
+function togglePause() {
+    STATE.paused = !STATE.paused;
+    if(STATE.paused) {
+        UI.pauseScreen.classList.remove('hidden');
+        UI.pauseBtn.textContent = '▶';
+        UI.pauseBtn.title = 'Resume [ESC]';
+    } else {
+        UI.pauseScreen.classList.add('hidden');
+        UI.pauseBtn.textContent = '⏸';
+        UI.pauseBtn.title = 'Pause [ESC]';
+        if(STATE.playing && !gameLoopId) {
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+    }
+}
+
+function resetGame(fullReset = true) {
+    if(document.activeElement) document.activeElement.blur();
+    if(gameLoopId) {
+        cancelAnimationFrame(gameLoopId);
+        gameLoopId = null;
+    }
+
+    if(fullReset) {
+        STATE.score = 0;
+        STATE.speed = CONFIG.baseSpeed;
+        STATE.lastCheckpoint = null;
+        STATE.superposition = false;
+        currentBiomeIndex = 0;
+        abilityCharge = 0;
+    } else if(STATE.lastCheckpoint) {
+        STATE.score = STATE.lastCheckpoint.score;
+        STATE.speed = STATE.lastCheckpoint.speed;
+        STATE.superposition = STATE.lastCheckpoint.superposition;
+        currentBiomeIndex = STATE.lastCheckpoint.biomeIndex;
+        // health restored after player creation below
+    }
+
+    STATE.playing = true;
+    STATE.frames = 0;
+    STATE.cameraY = 0;
+    particles = [];
+    projectiles = [];
+    obstacles = [];
+    enemies = [];
+    items = [];
+    platforms = [];
+    spawnerDistance = 0;
+    
+    players = [new Player(0)];
+    if(!fullReset && STATE.lastCheckpoint && STATE.lastCheckpoint.health) {
+        players[0].health = STATE.lastCheckpoint.health;
+    }
+    if(STATE.superposition) {
+        players[0].groundY = CONFIG.canvasH * 0.42;
+        players[0].y = players[0].groundY - players[0].height;
+        let p2 = new Player(1, true);
+        p2.isActiveControl = false;
+        p2.groundY = CONFIG.canvasH * 0.88;
+        p2.y = p2.groundY - p2.height;
+        players.push(p2);
+    }
+    
+    boss = new TheChaser();
+    
+    // Initial Ground
+    platforms.push({x:0, y:CONFIG.groundY, w: CONFIG.canvasW+500, h: 200, trackOffset: 0});
+    if(STATE.superposition) {
+        platforms[0].y = CONFIG.canvasH * 0.42;
+        platforms.push({x:0, y:CONFIG.canvasH * 0.88, w: CONFIG.canvasW+500, h: 200, trackOffset: 1});
+    }
+
+    UI.startScreen.classList.add('hidden');
+    UI.gameOverScreen.classList.add('hidden');
+    UI.pauseScreen.classList.add('hidden');
+    UI.ieeeScreen.classList.add('hidden');
+    UI.layer.classList.remove('hidden');
+    UI.pauseBtn.style.display = 'block';
+    STATE.paused = false;
+    
+    // Clear last frame logic to prevent double call
+    if(gameLoopId) cancelAnimationFrame(gameLoopId);
+    gameLoopId = requestAnimationFrame(gameLoop);
+}
+
+function gameOver() {
+    STATE.playing = false;
+    UI.layer.classList.add('hidden');
+    UI.gameOverScreen.classList.remove('hidden');
+    UI.pauseBtn.style.display = 'none';
+    UI.pauseScreen.classList.add('hidden');
+    STATE.paused = false;
+    UI.stats.innerText = `Score: ${Math.floor(STATE.score)}`;
+    if(STATE.lastCheckpoint) UI.respawnBtn.style.display = 'block';
+    else UI.respawnBtn.style.display = 'none';
+    
+    setTimeout(() => { if(document.activeElement) document.activeElement.blur(); }, 50);
+}
+
+function takeDamageInstantDeath() {
+    if(!STATE.playing) return;
+    boss.distance = 0;
+    gameOver();
+}
+
+// --- IEEE EASTER EGG ---
+function triggerIEEEEasterEgg() {
+    if(!STATE.playing) return;
+    STATE.playing = false;
+    STATE.ieeeTriggered = true;
+    UI.layer.classList.add('hidden');
+    UI.pauseBtn.style.display = 'none';
+    UI.ieeeScreen.classList.remove('hidden');
+    // Celebrate with particles
+    for(let i = 0; i < 12; i++) {
+        spawnParticles(
+            Math.random() * CONFIG.canvasW,
+            Math.random() * CONFIG.canvasH * 0.7,
+            ['#FFD700','#00AEEF','#FF6B35','#fff','#0074C8'][Math.floor(Math.random()*5)],
+            6
+        );
+    }
+}
+
+function executeAbility() {
+    if(abilityCharge < 100) return;
+    abilityCharge = 0;
+    
+    // Flash
+    UI.flash.style.opacity = 1;
+    setTimeout(() => UI.flash.style.opacity = 0, 150);
+    
+    // Vaporize enemies and bad obstacles on screen
+    enemies.forEach(e => {
+        spawnParticles(e.x, e.y, '#1e90ff', 20);
+        STATE.score += 100;
+    });
+    enemies = [];
+    
+    obstacles.forEach(o => {
+        spawnParticles(o.x+o.w/2, o.y+o.h/2, BIOMES[currentBiomeIndex].accent, 20);
+        STATE.score += 50;
+    });
+    obstacles = [];
+    
+    // Push Boss Back Max
+    boss.pushBack(999);
+    
+    // Freeze Time (visual trick: particles stop, speed drops temp)
+    let oldSpeed = STATE.speed;
+    STATE.speed = 1;
+    setTimeout(() => STATE.speed = oldSpeed + 1, 1000);
+}
+
+function toggleSuperposition() {
+    if(STATE.superposition) return;
+    STATE.superposition = true;
+    STATE.superpositionAnnounce = 180; // show banner for 3 seconds
+
+    const TRACK_TOP = 0;       // top reality track offset
+    const TRACK_BOT = 1;       // bottom reality track offset (use 1 as a flag, not pixel)
+
+    let originPlayer = players[0];
+    originPlayer.trackOffset = TRACK_TOP;
+    // Top track: player runs in upper half, ground at 45% of screen
+    originPlayer.groundY = CONFIG.canvasH * 0.42;
+    if(originPlayer.y > originPlayer.groundY - originPlayer.height) {
+        originPlayer.y = originPlayer.groundY - originPlayer.height;
+    }
+
+    // Bottom clone: runs in lower half, ground at 88% of screen
+    let p2 = new Player(TRACK_BOT, true);
+    p2.isActiveControl = false;
+    p2.trackOffset = TRACK_BOT;
+    p2.groundY = CONFIG.canvasH * 0.88;
+    p2.y = p2.groundY - p2.height;
+    p2.x = originPlayer.x;
+    p2.health = originPlayer.health;
+    players.push(p2);
+
+    // Snap existing platforms to top track
+    platforms.forEach(p => {
+        if(p.trackOffset === 0) {
+            p.trackOffset = TRACK_TOP;
+            p.y = originPlayer.groundY;
+        }
+    });
+
+    // Add ground platform for bottom track
+    platforms.push({x: -200, y: p2.groundY, w: CONFIG.canvasW + 2000, h: 200, trackOffset: TRACK_BOT});
+}
+
+function spawnLevelChunks() {
+    spawnerDistance -= STATE.speed;
+    if(spawnerDistance > 0) return;
+
+    let tracks = STATE.superposition ? [0, 1] : [0];
+
+    tracks.forEach(offset => {
+        // Top track ground = 42% of screen, bottom track ground = 88%
+        const baseGround = offset === 0
+            ? (STATE.superposition ? CONFIG.canvasH * 0.42 : CONFIG.groundY)
+            : CONFIG.canvasH * 0.88;
+
+        // Define 3 floor tiers in world space
+        const tiers = [
+            baseGround,
+            baseGround - CONFIG.floorSpacing,
+            baseGround - CONFIG.floorSpacing * 2,
+        ];
+
+        const px = CONFIG.canvasW + 100;
+        const pWidth = 500 + Math.random() * 600;
+
+        // --- GROUND FLOOR: always present, may have a gap ---
+        const hasGap = Math.random() > 0.65 && STATE.frames > 300;
+        const gap = hasGap ? 120 + Math.random() * 160 : 0;
+        const groundPx = px + gap;
+        platforms.push({ x: groundPx, y: tiers[0], w: pWidth, h: 200, trackOffset: offset, tier: 0 });
+
+        // --- MID FLOOR: wide platform sections, 60% chance ---
+        if(Math.random() > 0.4) {
+            const midW = 200 + Math.random() * 300;
+            const midX = px + 80 + Math.random() * 200;
+            platforms.push({ x: midX, y: tiers[1], w: midW, h: 20, trackOffset: offset, tier: 1 });
+
+            // Enemies and items on mid floor
+            if(Math.random() > 0.4) enemies.push(new Enemy(midX + midW * 0.4, tiers[1] - 30, offset));
+            if(Math.random() > 0.6) enemies.push(new SmallEnemy(midX + 80 + Math.random() * midW * 0.5, tiers[1] - 16, offset));
+            if(Math.random() > 0.85) items.push(new Item(midX + midW * 0.5, tiers[1] - 100, 'gun', offset));
+            // Health or speed pack on mid floor
+            if(Math.random() > 0.8) items.push(new Item(midX + midW * 0.3, tiers[1] - 60, 'health_pack', offset));
+            if(Math.random() > 0.88) items.push(new Item(midX + midW * 0.7, tiers[1] - 60, 'speed_boost', offset));
+        }
+
+        // Staircase platforms connecting ground → mid (always provide a path up)
+        const stairX = px + 60;
+        platforms.push({ x: stairX,        y: tiers[0] - 70,  w: 100, h: 14, trackOffset: offset, tier: 0 });
+        platforms.push({ x: stairX + 120,  y: tiers[0] - 130, w: 100, h: 14, trackOffset: offset, tier: 0 });
+        platforms.push({ x: stairX + 240,  y: tiers[1] - 10,  w: 100, h: 14, trackOffset: offset, tier: 1 });
+
+        // --- HIGH FLOOR: narrower, 40% chance ---
+        if(Math.random() > 0.6) {
+            const hiW = 150 + Math.random() * 200;
+            const hiX = px + 100 + Math.random() * 250;
+            platforms.push({ x: hiX, y: tiers[2], w: hiW, h: 20, trackOffset: offset, tier: 2 });
+
+            // Step platforms connecting mid → high
+            platforms.push({ x: hiX - 130, y: tiers[1] - 80,  w: 80, h: 14, trackOffset: offset, tier: 1 });
+            platforms.push({ x: hiX - 50,  y: tiers[2] + 10,  w: 80, h: 14, trackOffset: offset, tier: 2 });
+
+            // Reward on top floor
+            if(Math.random() > 0.7) items.push(new Item(hiX + hiW * 0.5, tiers[2] - 80, 'boost', offset));
+            else items.push(new Item(hiX + hiW * 0.3, tiers[2] - 80, 'checkpoint', offset));
+            // Health pack on high floor as reward for climbing
+            if(Math.random() > 0.6) items.push(new Item(hiX + hiW * 0.7, tiers[2] - 60, 'health_pack', offset));
+            // Speed boost on high floor
+            if(Math.random() > 0.8) items.push(new Item(hiX + hiW * 0.15, tiers[2] - 60, 'speed_boost', offset));
+
+            if(Math.random() > 0.5) enemies.push(new SmallEnemy(hiX + 40, tiers[2] - 16, offset));
+        }
+
+        // --- GROUND FLOOR enemies and obstacles ---
+        if(Math.random() > 0.2) enemies.push(new Enemy(groundPx + 200 + Math.random() * pWidth * 0.4, tiers[0] - 30, offset));
+        if(Math.random() > 0.5) enemies.push(new SmallEnemy(groundPx + 100 + Math.random() * pWidth * 0.5, tiers[0] - 16, offset));
+
+        if(Math.random() > 0.5) {
+            const isBeam = Math.random() > 0.5;
+            if(isBeam) obstacles.push(new Obstacle(groundPx + 300, tiers[0] - 80, 50, 40, offset, "beam"));
+            else obstacles.push(new Obstacle(groundPx + 300, tiers[0] - 45, 30, 45, offset, "wall"));
+        }
+
+        // Portal / biome items (ground level)
+        if(Math.random() > 0.92) items.push(new Item(groundPx + pWidth * 0.5, tiers[0] - 100, 'portal_biome', offset));
+        else if(Math.random() > 0.92) items.push(new Item(groundPx + pWidth * 0.5, tiers[0] - 100, 'portal_gravity', offset));
+        // Health pack on ground floor occasionally
+        if(Math.random() > 0.82) items.push(new Item(groundPx + 200 + Math.random() * pWidth * 0.4, tiers[0] - 60, 'health_pack', offset));
+        // Speed boost on ground floor occasionally
+        if(Math.random() > 0.88) items.push(new Item(groundPx + 150 + Math.random() * pWidth * 0.4, tiers[0] - 60, 'speed_boost', offset));
+
+        // Easter egg — very rare, spawns floating above ground level
+        if(Math.random() > 0.965) items.push(new Item(groundPx + 250 + Math.random() * pWidth * 0.5, tiers[0] - 130, 'easter_egg', offset));
+    });
+
+    spawnerDistance = 550;
+}
+
+function updateHUD() {
+    let p = players.find(pl => pl.isActiveControl) || players[0];
+    UI.healthFill.style.width = p.health + '%';
+    
+    UI.abilityFill.style.width = Math.min(100, abilityCharge) + '%';
+    UI.abilityFill.style.background = abilityCharge >= 100 ? '#00d2d3' : '#1e90ff';
+    
+    UI.scoreVal.innerText = Math.floor(STATE.score).toString().padStart(6, '0');
+    UI.biomeName.innerText = BIOMES[currentBiomeIndex].name;
+    
+    let buffs = [];
+    if(p.boostTimer > 0) buffs.push(`BOOST: ${Math.floor(p.boostTimer/60)}s`);
+    if(p.speedTimer > 0) buffs.push(`SPEED: ${Math.ceil(p.speedTimer/60)}s`);
+    if(p.gunTimer > 0) buffs.push(`BLASTER: ${Math.floor(p.gunTimer/60)}s`);
+    if(STATE.superposition) buffs.push(`⚛ QUANTUM SPLIT — [TAB] to swap control`);
+    if(p.gravityDir === -1) buffs.push(`GRAVITY INVERTED: ${Math.ceil(p.gravityTimer/60)}s`);
+    UI.statusBuffs.innerText = buffs.join(' | ');
+}
+
+function handleInputEvents() {
+    INPUT.jumpPressed = false;
+    INPUT.shootPressed = false;
+    
+    if(INPUT.swapPressed && STATE.superposition) {
+        players.forEach(p => p.isActiveControl = !p.isActiveControl);
+    }
+    INPUT.swapPressed = false;
+    INPUT.mouseDownPressed = false;
+}
+
+function gameLoop() {
+    if(!STATE.playing) return;
+    if(STATE.paused) { gameLoopId = null; return; }
+    
+    // --- UPDATE STATE ---
+    STATE.frames++;
+    STATE.speed += CONFIG.speedInc;
+    STATE.score += STATE.speed * 0.05;
+    if(STATE.score > baseScoreThresh && !STATE.superposition) toggleSuperposition();
+    
+    // Biome progression from portals, or fallback
+    if(STATE.frames % 3000 === 0 && STATE.frames > 0) {
+        currentBiomeIndex = (currentBiomeIndex + 1) % BIOMES.length;
+    }
+    
+    abilityCharge += 0.05; // Passive charge
+    
+    if(INPUT.ability) executeAbility();
+    
+    spawnLevelChunks();
+
+    players.forEach(p => p.update());
+    boss.update();
+
+    // Clean inactive
+    platforms = platforms.filter(p => p.x + p.w > -100);
+    obstacles = obstacles.filter(o => o.active);
+    enemies = enemies.filter(e => e.active);
+    items = items.filter(i => i.active);
+    projectiles = projectiles.filter(p => p.active);
+    particles = particles.filter(p => p.life > 0);
+
+    // Platform update
+    platforms.forEach(p => p.x -= STATE.speed);
+
+    // Entity Updates & Collisions
+    projectiles.forEach(proj => {
+        proj.update();
+        enemies.forEach(e => {
+            if(!e.active || !proj.active) return;
+            if(proj.x < e.x + e.w && proj.x + 10 > e.x && proj.y < e.y + e.h && proj.y + 4 > e.y) {
+                e.active = false;
+                proj.active = false;
+                spawnParticles(e.x, e.y, '#ff4757', 10);
+                STATE.score += 20;
+                abilityCharge += 5;
+            }
+        });
+    });
+
+    enemies.forEach(e => {
+        e.update();
+        players.forEach(p => {
+            if(STATE.superposition && p.trackOffset !== e.trackOffset) return;
+            if(p.x < e.x + e.w && p.x + p.width > e.x && p.y < e.y + e.h && p.y + p.height > e.y) {
+                // Stomp logic
+                if(p.vy > 0 && p.y + p.height < e.y + 15 && p.gravityDir===1) {
+                    e.active = false;
+                    p.vy = CONFIG.jumpForce * 0.8; // bounce
+                    spawnParticles(e.x, e.y, '#fff', 10);
+                    STATE.score += 20;
+                    abilityCharge += 5;
+                } else {
+                    if(p.boostTimer > 0) { e.active = false; spawnParticles(e.x, e.y, '#f9ca24', 15); }
+                    else p.takeDamage(20);
+                }
+            }
+        });
+    });
+
+    obstacles.forEach(o => {
+        o.update();
+        players.forEach(p => {
+            if(STATE.superposition && p.trackOffset !== o.trackOffset) return;
+            if(p.x < o.x + o.w && p.x + p.width > o.x && p.y < o.y + o.h && p.y + p.height > o.y) {
+                if(p.boostTimer > 0) {
+                    o.active = false;
+                    spawnParticles(o.x, o.y, BIOMES[currentBiomeIndex].accent, 20);
+                } else {
+                    if(o.type === "wall") {
+                        // Push player up and over the wall (treat like a jump nudge)
+                        p.y = o.y - p.height;
+                        p.vy = CONFIG.jumpForce * 0.6;
+                        p.takeDamage(15);
+                    } else {
+                        // Beam — only damage once per entry (invincible frames protect re-hits)
+                        p.takeDamage(15);
+                    }
+                }
+            }
+        });
+    });
+
+    items.forEach(i => {
+        i.update();
+        players.forEach(p => {
+            if(STATE.superposition && p.trackOffset !== i.trackOffset) return;
+            let dx = (p.x + p.width/2) - i.x;
+            let dy = (p.y + p.height/2) - i.y;
+            if(Math.sqrt(dx*dx + dy*dy) < p.width/2 + i.r) {
+                i.active = false;
+                if(i.type === 'boost') { p.boostTimer = 300; boss.pushBack(400); }
+                else if(i.type === 'gun') p.gunTimer = 600;
+                else if(i.type === 'health_pack') {
+                    const healed = Math.min(30, 100 - p.health);
+                    p.health = Math.min(100, p.health + 30);
+                    spawnParticles(p.x + p.width/2, p.y + p.height/2, '#2ed573', 20);
+                    STATE.score += 10;
+                } else if(i.type === 'speed_boost') {
+                    p.speedTimer = 360; // 6 seconds at 60fps
+                    spawnParticles(p.x + p.width/2, p.y + p.height/2, '#ffd32a', 25);
+                    STATE.score += 15;
+                }
+                else if(i.type === 'portal_gravity') {
+                    p.gravityDir *= -1;
+                    p.gravityTimer = 300; // 5 seconds at 60fps, then reverts
+                    p.vy = 0;
+                    spawnParticles(p.x, p.y, '#e056fd', 30, 'gravity');
+                }
+                else if(i.type === 'portal_biome') {
+                    currentBiomeIndex = (currentBiomeIndex + 1) % BIOMES.length;
+                    spawnParticles(p.x, p.y, '#fff', 40);
+                    STATE.score += 100;
+                }
+                else if(i.type === 'checkpoint') {
+                    const activeP = players.find(pl => pl.isActiveControl) || players[0];
+                    STATE.lastCheckpoint = { 
+                        score: STATE.score, 
+                        speed: STATE.speed, 
+                        biomeIndex: currentBiomeIndex, 
+                        superposition: STATE.superposition,
+                        health: activeP.health
+                    };
+                    UI.checkpointPopup.style.opacity = 1;
+                    setTimeout(() => UI.checkpointPopup.style.opacity = 0, 2000);
+                    spawnParticles(i.x, i.y, '#2ed573', 30);
+                } else if(i.type === 'easter_egg') {
+                    // 🥚 SECRET IEEE EASTER EGG!
+                    spawnParticles(i.x, i.y, '#FFD700', 40);
+                    spawnParticles(i.x, i.y, '#00AEEF', 30);
+                    triggerIEEEEasterEgg();
+                }
+            }
+        });
+    });
+
+    particles.forEach(p => p.update());
+
+    handleInputEvents();
+
+    // --- VERTICAL CAMERA: smoothly follow active player's height (disabled in superposition) ---
+    if(!STATE.superposition) {
+        const activePlayer = players.find(p => p.isActiveControl) || players[0];
+        if(activePlayer) {
+            const targetCamY = activePlayer.y - CONFIG.canvasH * 0.6;
+            const minCamY = -(CONFIG.floorSpacing * 2 + 100);
+            const maxCamY = 0;
+            const clampedTarget = Math.max(minCamY, Math.min(maxCamY, targetCamY));
+            STATE.cameraY += (clampedTarget - STATE.cameraY) * 0.08;
+        }
+    } else {
+        // In superposition, lock camera to default position so both tracks remain visible
+        STATE.cameraY += (0 - STATE.cameraY) * 0.1;
+    }
+
+    updateHUD();
+
+    // --- DRAW ---
+    let b = BIOMES[currentBiomeIndex];
+    let grad = ctx.createLinearGradient(0,0, 0, CONFIG.canvasH);
+    grad.addColorStop(0, b.bg[0]);
+    grad.addColorStop(1, b.bg[1]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0, CONFIG.canvasW, CONFIG.canvasH);
+
+    // Draw biome parallax background layers (stars, buildings, fx)
+    drawParallaxBackground(b, STATE.speed);
+
+    // Apply vertical camera
+    ctx.save();
+    ctx.translate(0, -STATE.cameraY);
+    
+    // Draw Environment per track
+    function drawTrackEntities(offset) {
+        platforms.forEach(p => { 
+            if(p.trackOffset !== offset) return;
+            // --- Rich platform texture ---
+            const isGround = p.h > 50; // ground slab vs floating platform
+            if(isGround) {
+                // Main body
+                const pgrd = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+                pgrd.addColorStop(0, b.ground);
+                pgrd.addColorStop(0.3, shadeColor(b.ground, -20));
+                pgrd.addColorStop(1, shadeColor(b.ground, -50));
+                ctx.fillStyle = pgrd;
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                // Top surface highlight bar
+                ctx.fillStyle = b.platform;
+                ctx.fillRect(p.x, p.y, p.w, 5);
+                // Bright edge gleam
+                ctx.fillStyle = 'rgba(255,255,255,0.18)';
+                ctx.fillRect(p.x, p.y, p.w, 2);
+                // Vertical crack lines for texture
+                ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+                ctx.lineWidth = 1;
+                for(let cx = p.x + 60; cx < p.x + p.w; cx += 60) {
+                    ctx.beginPath(); ctx.moveTo(cx, p.y + 5); ctx.lineTo(cx, p.y + Math.min(p.h, 30)); ctx.stroke();
+                }
+            } else {
+                // Floating platform — beveled look
+                ctx.fillStyle = b.ground;
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                // Glowing top edge
+                ctx.fillStyle = b.platform;
+                ctx.fillRect(p.x, p.y, p.w, 4);
+                // Glow effect under platform edge
+                ctx.shadowColor = b.platform;
+                ctx.shadowBlur = 8;
+                ctx.fillStyle = b.platform;
+                ctx.fillRect(p.x, p.y, p.w, 2);
+                ctx.shadowBlur = 0;
+                // Underside gradient
+                const puGrd = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+                puGrd.addColorStop(0, 'rgba(0,0,0,0)');
+                puGrd.addColorStop(1, 'rgba(0,0,0,0.35)');
+                ctx.fillStyle = puGrd;
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+            }
+        });
+        obstacles.forEach(o => o.trackOffset === offset && o.draw(ctx));
+        items.forEach(i => i.trackOffset === offset && i.draw(ctx));
+        enemies.forEach(e => e.trackOffset === offset && e.draw(ctx));
+        players.forEach(p => p.trackOffset === offset && p.draw(ctx));
+    }
+
+    if(STATE.superposition) {
+        const midY = CONFIG.canvasH / 2;
+        // --- TOP REALITY (upper half of screen) ---
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, STATE.cameraY, CONFIG.canvasW, midY);
+        ctx.clip();
+        drawTrackEntities(0);
+        ctx.restore();
+
+        // Divider line
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 255, 204, 0.7)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(0, midY + STATE.cameraY);
+        ctx.lineTo(CONFIG.canvasW, midY + STATE.cameraY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // "TOP" / "BOTTOM" labels
+        ctx.font = 'bold 13px Segoe UI';
+        ctx.fillStyle = 'rgba(0,255,204,0.7)';
+        ctx.fillText('TOP REALITY', 10, midY + STATE.cameraY - 8);
+        ctx.fillText('BOTTOM REALITY', 10, midY + STATE.cameraY + 18);
+        ctx.restore();
+
+        // --- BOTTOM REALITY (lower half of screen) ---
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, midY + STATE.cameraY, CONFIG.canvasW, midY);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(20,0,40,0.35)';
+        ctx.fillRect(0, midY + STATE.cameraY, CONFIG.canvasW, midY);
+        drawTrackEntities(1);
+        ctx.restore();
+    } else {
+        drawTrackEntities(0);
+    }
+
+    // Global Elements (in world space)
+    projectiles.forEach(p => p.draw(ctx));
+    particles.forEach(p => p.draw(ctx));
+
+    ctx.restore(); // end camera transform
+
+    // Boss draws in screen space (always on left edge)
+    boss.draw(ctx);
+
+    // Quantum Split announcement banner
+    if(STATE.superpositionAnnounce > 0) {
+        STATE.superpositionAnnounce--;
+        const alpha = Math.min(1, STATE.superpositionAnnounce / 40);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(0, CONFIG.canvasH/2 - 55, CONFIG.canvasW, 110);
+        ctx.font = 'bold 38px Segoe UI';
+        ctx.fillStyle = '#00ffcc';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = '#00ffcc';
+        ctx.shadowBlur = 25;
+        ctx.fillText('⚛ QUANTUM SPLIT ACTIVATED', CONFIG.canvasW/2, CONFIG.canvasH/2 - 10);
+        ctx.font = '18px Segoe UI';
+        ctx.fillStyle = '#fff';
+        ctx.shadowBlur = 0;
+        ctx.fillText('Press [TAB] to swap which reality you control — if either clone dies, it\'s over!', CONFIG.canvasW/2, CONFIG.canvasH/2 + 25);
+        ctx.textAlign = 'left';
+        ctx.restore();
+    }
+
+    gameLoopId = requestAnimationFrame(gameLoop);
+}
+
+// GUI Events
+document.getElementById('start-btn').addEventListener('click', () => resetGame(true));
+document.getElementById('restart-btn').addEventListener('click', () => resetGame(true));
+document.getElementById('respawn-btn').addEventListener('click', () => resetGame(false));
+document.getElementById('resume-btn').addEventListener('click', () => togglePause());
+document.getElementById('restart-pause-btn').addEventListener('click', () => { STATE.paused = false; UI.pauseScreen.classList.add('hidden'); resetGame(true); });
+document.getElementById('pause-btn').addEventListener('click', () => { if(STATE.playing) togglePause(); });
+document.getElementById('ieee-resume-btn').addEventListener('click', () => {
+    UI.ieeeScreen.classList.add('hidden');
+    STATE.playing = true;
+    STATE.ieeeTriggered = false;
+    UI.layer.classList.remove('hidden');
+    UI.pauseBtn.style.display = 'block';
+    gameLoopId = requestAnimationFrame(gameLoop);
+});
+document.getElementById('ieee-restart-btn').addEventListener('click', () => {
+    UI.ieeeScreen.classList.add('hidden');
+    STATE.ieeeTriggered = false;
+    resetGame(true);
+});
+
+// Init
+UI.startScreen.classList.remove('hidden');
+
+</script>
+</body>
+</html>
